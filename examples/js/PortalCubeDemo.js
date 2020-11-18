@@ -27,6 +27,8 @@ class PortalCubeDemo {
     this.controls = new Controls(camera, this.renderer);
     this.controls.addListeners();
 
+    this.obj_picker = new ObjectPicker();
+
     var cube_scenes = [];
     for (var i = 0; i < CubePortalLayout.maxScenes(); i++) {
       cube_scenes.push(new RandomGeometryScene({ "size": 5 }));
@@ -46,11 +48,13 @@ class PortalCubeDemo {
     var controls = this.controls;
     var scene = this.scene;
     var portal = this.portal;
+    var obj_picker = this.obj_picker;
     function render_loop() {
       controls.update();
       requestAnimationFrame(render_loop)
 
       portal.onBeforeRender();
+      obj_picker.pick()
       renderer.render(scene, camera);
     }
     render_loop();

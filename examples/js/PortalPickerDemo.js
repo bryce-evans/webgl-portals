@@ -17,7 +17,8 @@ class PortalPickerDemo {
     document.body.appendChild(this.renderer.domElement);
 
     var scene = new THREE.Scene();
-    scene.add(new THREE.AmbientLight(0xffffff));
+    scene.add(new THREE.AmbientLight(0x888888));
+    scene.add(new THREE.DirectionalLight(0xffffff, 1));
     this.scene = scene;
 
     var camera = new THREE.OrthographicCamera(width / -80, width / 80, height / 80, height / -80, .1, 100);
@@ -66,7 +67,8 @@ class PortalPickerDemo {
     var cube_scenes = [];
     for (var i = 0; i < CubePortalLayout.maxScenes(); i++) {
       var miniscene = new THREE.Scene();
-      miniscene.add(new THREE.AmbientLight(0xffffff));
+      miniscene.add(new THREE.AmbientLight(0x888888));
+      miniscene.add(new THREE.DirectionalLight(0xffffff, 1));
       const numObjects = 50;
       for (let j = 0; j < numObjects; ++j) {
         const material = new THREE.MeshPhongMaterial({
@@ -87,7 +89,7 @@ class PortalPickerDemo {
     // this.portal = portal_cube;
 
     var portal_geo = new THREE.PlaneGeometry(10, 10, 1);
-    var portal_mat = new PortalMaterial(cube_scenes[0], camera, this.renderer);
+    var portal_mat = new PortalMaterial(cube_scenes[2], camera, this.renderer);
     this.portal = new PortalMesh(portal_geo, portal_mat, { debug_height: 256, debug_width: 256 });
     scene.add(this.portal);
 

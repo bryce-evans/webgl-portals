@@ -1,3 +1,5 @@
+import * as THREE from 'three';
+
 class RandomGeometryScene extends THREE.Scene {
 
     constructor(options={}) {
@@ -73,6 +75,7 @@ class RandomGeometryScene extends THREE.Scene {
         var subject = new THREE.Mesh(this.randGeometry(), materials[1]);
         this.add(subject);
     }
+
 }
 
 export { RandomGeometryScene }

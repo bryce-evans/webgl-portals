@@ -23,6 +23,14 @@ To render a cube with each face showing a portal into a difference scene, only a
 * Shaders extend Three.js base shaders to allow normal features and params to be used.
 
 
+### Example scene ownership
+
+`examples/js/utils/RandomGeometryScene.js` imports `three` through the same import
+map as the framework and supplies geometry, materials, and lighting only. It has
+no dependencies on a containing website. Applications can extend this scene to
+add their own hover or animation policy without modifying the shared example.
+
+
 ### Structure and classes
 The core components of the Portals framework extends Three.js classes: Material, Mesh, and Group.
 

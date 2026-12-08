@@ -1,18 +1,26 @@
 import * as THREE from 'three';
 
+const GEOMETRY_TYPES = ['box', 'cone', 'dodecahedron', 'icosahedron', 'tetrahedron', 'torus'];
+
 class RandomGeometryScene extends THREE.Scene {
 
     constructor(options={}) {
         super(options);
         // Size of dummy objects
         this.size = options.size || 1;
+        this.geometryType = options.geometryType;
 
         this.init();
     }
 
+    static get geometryTypes() {
+        return GEOMETRY_TYPES;
+    }
+
     randGeometry(size) {
         var size = this.size;
-        switch (Math.floor(Math.random() * 6)) {
+        const geometryIndex = GEOMETRY_TYPES.indexOf(this.geometryType);
+        switch (geometryIndex === -1 ? Math.floor(Math.random() * GEOMETRY_TYPES.length) : geometryIndex) {
             case 0:
                 return new THREE.BoxGeometry(size, size, size);
             case 1:

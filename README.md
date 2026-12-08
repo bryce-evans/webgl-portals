@@ -30,6 +30,12 @@ map as the framework and supplies geometry, materials, and lighting only. It has
 no dependencies on a containing website. Applications can extend this scene to
 add their own hover or animation policy without modifying the shared example.
 
+Pass `geometryType` to choose the subject instead of randomizing it:
+`new RandomGeometryScene({ size: 5, geometryType: 'cone' })`.
+`RandomGeometryScene.geometryTypes` lists the supported names: `box`, `cone`,
+`dodecahedron`, `icosahedron`, `tetrahedron`, and `torus`. Missing or unknown names
+keep the random selection; colors remain random in either mode.
+
 
 ### Structure and classes
 The core components of the Portals framework extends Three.js classes: Material, Mesh, and Group.

@@ -1,3 +1,4 @@
+import { renderPortals } from '../../src/PortalRenderer.js';
 import { ObjectPicker, Controls } from '/examples/js/utils/Controls.js';
 import { CubePortalLayout } from '/examples/js/layouts/CubePortalLayout.js';
 import { RandomGeometryScene } from '/examples/js/utils/RandomGeometryScene.js';
@@ -49,14 +50,13 @@ class PortalCubeDemo {
     var renderer = this.renderer;
     var controls = this.controls;
     var scene = this.scene;
-    var portal = this.portal;
     var obj_picker = this.obj_picker;
     function render_loop() {
       controls.update();
       requestAnimationFrame(render_loop)
 
-      portal.onBeforeRender();
       obj_picker.pick(scene, camera, 0);
+      renderPortals(scene, camera, renderer);
       renderer.render(scene, camera);
     }
     render_loop();

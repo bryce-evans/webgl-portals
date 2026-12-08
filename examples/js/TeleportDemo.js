@@ -1,3 +1,4 @@
+import { renderPortals } from '../../src/PortalRenderer.js';
 import { ObjectPicker, Controls } from '/examples/js/utils/Controls.js';
 import { CubePortalLayout } from '/src/layouts/CubePortalLayout.js';
 import { PortalMesh } from '/src/PortalMesh.js';
@@ -112,7 +113,6 @@ class TeleportDemo {
     var renderer = this.renderer;
     var controls = this.controls;
     var scene = this.scene;
-    var portal = this.portal;
     var obj_picker = this.obj_picker;
     var time = 0.0;
     function render_loop() {
@@ -120,8 +120,8 @@ class TeleportDemo {
       controls.update();
       requestAnimationFrame(render_loop)
 
-      portal.onBeforeRender();
       obj_picker.pick(scene, camera, time);
+      renderPortals(scene, camera, renderer);
       renderer.render(scene, camera);
     }
     render_loop();

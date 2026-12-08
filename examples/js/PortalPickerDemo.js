@@ -1,3 +1,4 @@
+import { renderPortals } from '../../src/PortalRenderer.js';
 import { ObjectPicker, Controls } from '/examples/js/utils/Controls.js';
 import { CubePortalLayout } from '/examples/js/layouts/CubePortalLayout.js';
 import { PortalMesh } from '/src/PortalMesh.js';
@@ -108,7 +109,6 @@ class PortalPickerDemo {
     var renderer = this.renderer;
     var controls = this.controls;
     var scene = this.scene;
-    var portal = this.portal;
     var obj_picker = this.obj_picker;
     var time = 0.0;
     function render_loop() {
@@ -117,8 +117,8 @@ class PortalPickerDemo {
       time += 0.0001;
       controls.update();
 
-      portal.onBeforeRender();
       obj_picker.pick(scene, camera, time);
+      renderPortals(scene, camera, renderer);
       renderer.render(scene, camera);
       
       window.PORTAL_STATS.end();

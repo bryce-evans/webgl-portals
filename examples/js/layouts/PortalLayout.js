@@ -1,5 +1,5 @@
-import {PortalMaterial} from '../PortalMaterial.js';
-import {PortalMesh} from '../PortalMesh.js';
+import {PortalMaterial} from '../../../src/PortalMaterial.js';
+import {PortalMesh} from '../../../src/PortalMesh.js';
 
 class PortalLayout extends THREE.Group {
   constructor(options = {}) {
@@ -111,15 +111,6 @@ class PortalLayout extends THREE.Group {
   visibleScenes() {
     console.error('TODO: implement visibleScenes');
     return [];
-  }
-
-  /** Callback used by THREE.
-     * Render the windows in the group here.
-     */
-  onBeforeRender() {
-    for (let i = 0; i < this.portals.length; i++) {
-      this.portals[i].onBeforeRender();
-    }
   }
 
   raycast(raycaster, intersects) {

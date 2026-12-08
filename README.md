@@ -4,18 +4,61 @@ A framework built ontop of Three.js for adding portals into a WebGL scene.
 
 Portals allow for the appearance of windows into alternate scenes, or a portal into another location in the main scene.
 
-This framework was written top down with intuitive usability as a focus.
-The mechanics of rendering the scenes is kept internal.
-To render a cube with each face showing a portal into a difference scene, only a few lines are needed:
-```
-    var cube_scenes = [];
-    for (var i = 0; i < CubePortalLayout.maxScenes(); i++) {
-      cube_scenes.push(new RandomGeometryScene({"size": 5}));
-    }
+Rendering is explicit: call `renderPortals` once immediately before rendering
+the containing scene. Mesh, layout, and material callbacks never render portal
+scenes themselves.
 
-    var portal_cube = new CubePortalLayout(cube_scenes, camera, this.renderer, { size: 10 });
-    scene.add(portal_cube);
+```js
+import {renderPortals} from './src/PortalRenderer.js';
+
+const cube_scenes = [];
+for (let i = 0; i < CubePortalLayout.maxScenes(); i++) {
+  cube_scenes.push(new RandomGeometryScene({size: 5}));
+}
+const portal_cube = new CubePortalLayout(cube_scenes, camera, renderer, {size: 10});
+scene.add(portal_cube);
+
+function draw() {
+  // Update animations and camera controls first.
+  renderPortals(scene, camera, renderer);
+  renderer.render(scene, camera);
+}
 ```
+
+The same call discovers standalone `PortalMesh` instances, layout children, and
+nested portals. It skips invisible ancestors, mesh/camera layer mismatches,
+out-of-frustum meshes (unless `frustumCulled` is false), and back-facing triangles
+according to each material's `side`. Facing uses world transforms and the actual
+perspective camera position or orthographic viewing direction. Parent layers do
+not mask children, matching Three.js. This is conservative visibility, not
+occlusion detection. `PortalMesh.isVisible(camera)` uses the same rules.
+
+Within one call, visible materials sharing the **same scene object, camera
+object, and compatible render-target configuration** share one rendered texture.
+Sharing a model asset alone does not merge views. Each view uses its material's
+camera; the renderer does not create per-face cameras. Every invocation starts a
+fresh pass, so animation, camera movement, and scene replacement are reflected.
+Scratch storage is reused and bounded; it retains no scenes after the call.
+
+Nested views are prepared before their consumers. A recursive scene/camera
+dependency is cut by temporarily hiding the cyclic portal surface during that
+inner render, then restoring it for the containing view. This prevents both
+unbounded recursion and framebuffer texture feedback; it does not implement
+infinite recursive portals. Render-target binding (including cube face and mip
+level) is restored even if rendering throws.
+
+`PortalMaterial.buffer_texture` is always that material's own render target;
+`map` may borrow another visible material's texture. Dispose a material with
+`material.dispose()`, which disposes **only its own target**, never its borrowed
+map or scene. Do not separately dispose that target. Target resolution defaults
+to 1024 × 1024; layout creation does not scale it with device pixel ratio.
+Prepare/load scenes before installing them; `renderPortals` is synchronous and
+does not replace an application's readiness contract.
+
+`renderDebugUVs(true, container)` lazily creates 2D previews. Only visible portal
+previews are updated, by reading the already-rendered target and projecting UV
+outlines. Debugging adds pixel readback work but no extra scene renders or WebGL
+contexts. Production rendering does not recompute geometry UVs.
 
 ### Features
 * Perspective correct textures through multiple layers of portals.
@@ -60,7 +103,7 @@ The following should not happen and behavior is undefined:
 
 
 ### Feature Requests & Future Work
-* Cycle Portals - allow for the incoming and outgoing portal to be in the same scene.
+* Recursive portal imagery beyond the finite cycle cutoff.
 * LinkedMesh - An abstraction to treat a mesh rendered in multiple scenes as a single object.
   * Updates to base apply to all others relative to their respective bases. As an object approaches a portal,
     the linked object behind the portal also moves closer, such that at intersection, both objects pass through the same way.

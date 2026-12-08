@@ -1,3 +1,4 @@
+import { renderPortals } from '../../src/PortalRenderer.js';
 import { Controls } from '/examples/js/utils/Controls.js';
 import { PortalMaterial } from '/src/PortalMaterial.js';
 import { PortalMesh } from '/src/PortalMesh.js';
@@ -177,8 +178,6 @@ class ClippingPlanesDemo {
     var renderer = this.renderer;
     var controls = this.controls;
     var scene = this.scene;
-    var portal = this.portal;
-    var portal2 = this.portal2;
     var moving = this.moving;
     var _this = this;
     let time = 0;
@@ -196,9 +195,7 @@ class ClippingPlanesDemo {
       _this.knot3.position.z += delta
       _this.knot4.position.z += delta
 
-      portal.onBeforeRender();
-      portal2.onBeforeRender();
-
+      renderPortals(scene, camera, renderer);
       renderer.render(scene, camera);
     }
     render_loop();

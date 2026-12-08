@@ -1,3 +1,4 @@
+import { renderPortals } from '../../src/PortalRenderer.js';
 import { Controls } from '/examples/js/utils/Controls.js';
 import { PortalMaterial } from '/src/PortalMaterial.js';
 import { PortalMesh } from '/src/PortalMesh.js';
@@ -55,14 +56,13 @@ class PortalMeshDemo {
     var renderer = this.renderer;
     var scene = this.scene;
     var camera = this.camera;
-    var portal = this.portal;
     var controls = this.controls;
 
     function render_loop() {
       controls.update();
       requestAnimationFrame(render_loop);
 
-      portal.onBeforeRender(renderer);
+      renderPortals(scene, camera, renderer);
       renderer.render(scene, camera);
     }
     render_loop();

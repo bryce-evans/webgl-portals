@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {PortalMaterial} from './PortalMaterial.js';
+import {isPortalVisible} from './PortalRenderer.js';
 
 class PortalMesh extends THREE.Mesh {
   constructor(geometry, portal_material, options = {}) {
@@ -30,12 +31,8 @@ class PortalMesh extends THREE.Mesh {
     // call showDebugUVs() to enable.
     this.show_debug_uvs = false;
 
-    // TODO: Allow debug rendering to be configurable.
-    this.debug_width = options.debug_width || this.resolution_width / 4;
-    this.debug_height = options.debug_height || this.resolution_height / 4;
-
-    this.debug_renderer = new THREE.WebGLRenderer({antialias: true});
-    this.debug_renderer.setSize(this.debug_width, this.debug_height);
+    this.debug_width = options.debug_width || portal_material.resolution_width / 4;
+    this.debug_height = options.debug_height || portal_material.resolution_height / 4;
 
     this.camera = this.material.camera;
 
@@ -65,7 +62,7 @@ class PortalMesh extends THREE.Mesh {
   }
 
   getScene() {
-    return this.portal_material.getScene();
+    return this.material.getScene();
   }
 
   getScreenGeometry() {
@@ -73,33 +70,16 @@ class PortalMesh extends THREE.Mesh {
   }
 
   getBufferImage() {
-    return this.portal_material.getBufferImage();
+    return this.material.getBufferImage();
   }
 
   linkTwin(twin_p_mesh) {
     this.twin = twin_p_mesh;
   }
 
-  /**
-     * Returns true if any face is visible. Used for optimization.
-     */
+  /** Whether any drawable triangle can face this camera, including world transforms. */
   isVisible(camera) {
-    let cam_vec = new THREE.Vector3();
-    camera.getWorldDirection(cam_vec);
-
-    // Get the normal of the first face from BufferGeometry
-    const normalAttr = this.geometry.getAttribute('normal');
-    if (!normalAttr) {
-      return true; // If no normals, assume visible
-    }
-
-    let geo_vec = new THREE.Vector3(
-      normalAttr.getX(0),
-      normalAttr.getY(0),
-      normalAttr.getZ(0)
-    );
-
-    return cam_vec.dot(geo_vec) < 0;
+    return isPortalVisible(this, camera);
   }
 
   /**
@@ -151,94 +131,40 @@ class PortalMesh extends THREE.Mesh {
     return new THREE.Plane(cross, -(a.x * cross.x + a.y * cross.y + a.z * cross.z));
   }
 
-  /**
-     * Render the internal portal scene to this Mesh.
-     * This function is called implicitly by THREE.js.
-     * Input args are for the full scene,
-     *  **not** the args to the portal scene we are renderering.
-     *
-     * @param {THREE.WebGLRenderer} renderer
-     *    The renderer of the full scene (not the internal portal scene).
-     * @param {THREE.Scene} scene
-     *    The full scene being rendered that this is part of.
-     * @param {THREE.Camera} camera
-     *    Main camera of the scene.
-     * @param {THREE.Geometry} geometry
-     *    The geometry of the portal mesh.
-     * @param {THREE.Material} material
-     *    The material of the rendered object (this).
-     * @param {THREE.Group} group
-     *    The group this portal belongs to (if any).
-     */
-  onBeforeRender(renderer, scene, camera, geometry, material, group) {
-    // TODO: disabled temporarily.
-    // if (window._FREEZE_ALL_PORTALS) {
-    //   if (this.material instanceof PortalMaterial) {
-    //     this.material.uniforms["frozen"].value = true;
-    //   }
-    //   return;
-    // }
-    // if (this.material instanceof PortalMaterial) {
-    //   this.material.uniforms["frozen"].value = false;
-    // }
-
-    this.update();
-
-    // Render the internal scene of the portal to this mesh's texture.
-    this.material.onBeforeRender(renderer, scene, camera, geometry, material, group);
-
-    if (this.show_debug_uvs) {
-      const ctx = this.debug_canvas2d.getContext('2d');
-      ctx.clearRect(0, 0, this.debug_canvas2d.width, this.debug_canvas2d.height);
-      this.debug_renderer.render(this.material.scene, this.camera);
+  // Called only by the explicit portal pass, after a visible view is prepared.
+  // Debug previews reuse its pixels rather than rendering the scene again.
+  updateDebug(renderer, target, camera) {
+    if (!this.debug_dom_el) return;
+    if (!this.debug_image || this.debug_image.width !== target.width ||
+        this.debug_image.height !== target.height) {
+      this.debug_source.width = target.width;
+      this.debug_source.height = target.height;
+      this.debug_image = this.debug_source.getContext('2d').createImageData(target.width, target.height);
+      this.debug_pixels = new Uint8Array(this.debug_image.data.buffer);
     }
+    renderer.readRenderTargetPixels(target, 0, 0, target.width, target.height, this.debug_pixels);
+    this.debug_source.getContext('2d').putImageData(this.debug_image, 0, 0);
+    const preview = this.debug_canvas.getContext('2d');
+    preview.setTransform(1, 0, 0, -1, 0, this.debug_height);
+    preview.drawImage(this.debug_source, 0, 0, this.debug_width, this.debug_height);
+    preview.resetTransform();
 
-    // Compute UVs for where the mesh is on the screen.
-    const face_uvs = this.geometry.getAttribute('uv');
-    const positionAttr = this.geometry.getAttribute('position');
-    const indexAttr = this.geometry.index;
-
-    // Get number of triangles
-    const triangleCount = indexAttr ? indexAttr.count / 3 : positionAttr.count / 3;
-
-    // Process each triangle:
-    for (let i = 0; i < triangleCount; i++) {
-      const uvs = [];
-
-      // Process each vertex of the triangle:
-      for (let j = 0; j < 3; j++) {
-        const vertexIndex = i * 3 + j;
-        const posIndex = indexAttr ? indexAttr.getX(vertexIndex) : vertexIndex;
-
-        // Get vertex position in local space
-        const vertex = new THREE.Vector3(
-          positionAttr.getX(posIndex),
-          positionAttr.getY(posIndex),
-          positionAttr.getZ(posIndex)
-        );
-
-        // Transform to world space, then project to camera
-        vertex.applyMatrix4(this.matrixWorld);
-        const projected = vertex.project(this.camera);
-        projected.x = (projected.x + 1) / 2;
-        projected.y = -(projected.y - 1) / 2;
-
-        // Push point to debug viz.
-        if (this.show_debug_uvs) {
-          uvs.push({x: projected.x * this.debug_width, y: projected.y * this.debug_height});
-        }
-
-        // Set the UVs.
-        face_uvs.setXY(vertexIndex, projected.x, projected.y);
+    const ctx = this.debug_canvas2d.getContext('2d');
+    ctx.clearRect(0, 0, this.debug_width, this.debug_height);
+    const positions = this.geometry.getAttribute('position');
+    const indices = this.geometry.index;
+    const points = this.debug_points;
+    const count = indices ? indices.count : positions.count;
+    for (let index = 0; index + 2 < count; index += 3) {
+      for (let vertex = 0; vertex < 3; vertex++) {
+        const point = points[vertex];
+        point.fromBufferAttribute(positions, indices ? indices.getX(index + vertex) : index + vertex);
+        point.applyMatrix4(this.matrixWorld).project(camera);
+        point.x = (point.x + 1) * this.debug_width / 2;
+        point.y = (1 - point.y) * this.debug_height / 2;
       }
-
-      // Draw debug viz.
-      if (this.show_debug_uvs) {
-        this._drawTriangle(this.debug_canvas2d, uvs[0], uvs[1], uvs[2]);
-      }
+      this._drawTriangle(this.debug_canvas2d, points[0], points[1], points[2]);
     }
-
-    face_uvs.needsUpdate = true;
   }
 
   /**
@@ -261,33 +187,25 @@ class PortalMesh extends THREE.Mesh {
     ctx.stroke();
   }
 
-  renderDebugUVs(show=true, container=undefined) {
-    
-    console.assert(show !== undefined && typeof(show) == 'boolean',
-        'showDebugUVs takes boolean input.',
-    );
-
-    if (container !== undefined) {
-      console.warn("No container provided for renderDebugUVs. Appending to default 'debug_container'");
-    }
+  renderDebugUVs(show = true, container = undefined) {
     this.show_debug_uvs = show;
-
-    if (!this.debug_dom_el) {
-      if (!this.debug_height || !this.debug_width) {
-        console.error('Debugging window dimensions not set. Include debug_{height, width} in constructor options.');
+    if (!this.debug_dom_el && show) {
+      const parent = container && (container[0] || container) || document.getElementById('debug_uvs') || document.body;
+      this.debug_dom_el = document.createElement('div');
+      this.debug_dom_el.className = 'debug_container';
+      this.debug_canvas = document.createElement('canvas');
+      this.debug_canvas2d = document.createElement('canvas');
+      this.debug_canvas2d.className = 'overlay debug-portal-window';
+      for (const canvas of [this.debug_canvas, this.debug_canvas2d]) {
+        canvas.width = this.debug_width;
+        canvas.height = this.debug_height;
+        this.debug_dom_el.appendChild(canvas);
       }
-
-      const div = $('<div class="debug_container">');
-      div.append(this.debug_renderer.domElement);
-
-      const canvas = $(`<canvas height=${this.debug_height} width=${this.debug_width}></canvas>`);
-      canvas.addClass('overlay');
-      canvas.addClass('debug-portal-window');
-      this.debug_canvas2d = canvas[0];
-
-      div.append(canvas);
-      container.append(div);
+      this.debug_source = document.createElement('canvas');
+      this.debug_points = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+      parent.appendChild(this.debug_dom_el);
     }
+    if (this.debug_dom_el) this.debug_dom_el.hidden = !show;
   }
 }
 

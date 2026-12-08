@@ -30,12 +30,6 @@ class PortalMaterial extends THREE.MeshBasicMaterial {
     const name = options.name || '';
 
     super();
-    // TODO: load shaders from file.
-    // var loader = new THREE.FileLoader();
-    // loader.load('shaders/portal.frag',function ( data ) {fShader =  data;},);
-    // loader.load('shaders/portal.vertex',function ( data ) {vShader =  data;},);
-    const clock = new THREE.Clock();
-
     const antialias = options.antialias || false;
     const resolution_width = options.resolution_width || 1024;
     const resolution_height = options.resolution_height || 1024;
@@ -50,47 +44,28 @@ class PortalMaterial extends THREE.MeshBasicMaterial {
     buffer_texture.name = name;
     buffer_texture.texture.image.name = name;
     buffer_texture.texture.colorSpace = THREE.SRGBColorSpace;
-
-    const alpha_buffer_texture = new THREE.WebGLRenderTarget(resolution_width, resolution_height, {minFilter: THREE.LinearFilter, magFilter: THREE.NearestFilter});
-    alpha_buffer_texture.name = name;
-    alpha_buffer_texture.texture.image.name = name;
-
-    const dims = new THREE.Vector2();
-    renderer.getDrawingBufferSize(dims);
-    renderer.setPixelRatio(window.devicePixelRatio);
-    // renderer.alpha = true;
-
     this.name = name;
-    this.clock = clock;
-
-    this.max_depth = 1;
-    this.depth_remaining = this.max_depth;
 
     this.scene = scene;
     this.camera = camera;
     this.renderer = renderer;
-
-    // XXX TODO.
-    this.transform = this.transform;
 
     this.antialias = antialias;
     this.resolution_width = resolution_width;
     this.resolution_height = resolution_height;
 
     this.buffer_texture = buffer_texture;
+    this.portalViewport = {value: new THREE.Vector4()};
 
-    // @super member variables
     this.map = this.buffer_texture.texture;
-    // this.alphaMap = alpha_buffer_texture.texture
     this.clippingPlanes = options.clipping_plane ? [options.clipping_plane] : [];
     this.clipShadows = options.clip_shadows | false;
-
-    window.addEventListener('resize', this.onWindowResize.bind(this), false);
   }
 
-  onWindowResize() {
-    const dims = new THREE.Vector2();
-    this.renderer.getDrawingBufferSize(dims);
+  dispose() {
+    // map may belong to another portal. Only this material owns this target.
+    this.buffer_texture.dispose();
+    super.dispose();
   }
 
   getScene() {
@@ -112,64 +87,20 @@ class PortalMaterial extends THREE.MeshBasicMaterial {
    * @override
    * Removes affine correction (already applied when rendering internal portal scene).
    */
-  onBeforeCompile(shader, renderer) {
-    const dims = new THREE.Vector2();
-    renderer.getDrawingBufferSize(dims);
-    renderer.setPixelRatio(window.devicePixelRatio);
-
-    // TODO: Input dimensions as uniforms for screen resizing.
-    shader.fragmentShader =
+  onBeforeCompile(shader) {
+    shader.uniforms.portalViewport = this.portalViewport;
+    shader.fragmentShader = 'uniform vec4 portalViewport;\n' +
       shader.fragmentShader.replace(
         '#include <map_fragment>',
-        `vec4 texelColor = texture2D( map, gl_FragCoord.xy / vec2(${dims.x}, ${dims.y}) ); \
+        `vec4 texelColor = texture2D( map, (gl_FragCoord.xy - portalViewport.xy) / portalViewport.zw ); \
         diffuseColor *= texelColor;`,
       );
   }
 
-  /**
-   * Render the internal portal scene to this material's buffer texture map.
-   * Signature follows the same as THREE's onBeforeRender, which is implicitly
-   * invoked in PortalMesh. PortalMesh calls onBeforeRender to its material here.
-   * It should be noted that the args input are the args of the full scene,
-   *  **not** the args of the internal portal scene we are renderering.
-   *
-   * @param {THREE.WebGLRenderer} renderer
-   *    The renderer of the full scene (not the internal portal scene).
-   * @param {THREE.Scene} scene
-   *    The full scene being rendered that this is part of.
-   * @param {THREE.Camera} camera
-   *    Main camera of the scene.
-   * @param {THREE.Geometry} geometry
-   *    The geometry of the portal mesh.
-   * @param {THREE.Material} material
-   *    The material of the rendered object (this).
-   * @param {THREE.Group} group
-   *    The group this portal belongs to (if any).
-   */
-  onBeforeRender(renderer, scene, camera, geometry, material, group) {
-    if (scene) {
-      if (scene.max_depth < 0) {
-        return;
-      }
-      scene.max_depth--;
-    }
-
-    const initial = this.renderer.getRenderTarget();
-    this.renderer.setRenderTarget(this.buffer_texture);
-    // this.alphaMap = this.buffer_texture;
-
-    // this.renderer.getDrawingBufferSize(dims);
-
-    // this.renderer.setSize(this.resolution_width, this.resolution_height);
-
-    if (!this.scene.max_depth) {
-      this.scene.max_depth = this.max_depth - 1;
-    }
-    this.renderer.render(this.scene, this.camera);
-    this.buffer_texture.texture.needsUpdate = false;
-
-    this.renderer.setRenderTarget(initial);
-    // this.renderer.setSize(dims);
+  // This callback only supplies shader coordinates; offscreen rendering belongs
+  // exclusively to renderPortals(), including for nested target-sized views.
+  onBeforeRender(renderer) {
+    renderer.getCurrentViewport(this.portalViewport.value);
   }
 }
 

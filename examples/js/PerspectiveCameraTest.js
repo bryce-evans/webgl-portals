@@ -1,3 +1,4 @@
+import { renderPortals } from '../../src/PortalRenderer.js';
 import { CubePortalLayout } from '../../examples/js/layouts/CubePortalLayout.js';
 import { RandomGeometryScene } from './utils/RandomGeometryScene.js';
 import { OrbitControls } from '../../../modules/three.js/examples/jsm/controls/OrbitControls.js';
@@ -73,10 +74,9 @@ class PerspectiveCameraTest {
             scene_right.camera.position.copy(scene_left.camera.position);
             scene_right.camera.rotation.copy(scene_left.camera.rotation);
 
-            scene_left.portal.onBeforeRender();
-            scene_right.portal.onBeforeRender();
-            
+            renderPortals(scene_left.scene, scene_left.camera, scene_left.renderer);
             scene_left.renderer.render(scene_left.scene, scene_left.camera);
+            renderPortals(scene_right.scene, scene_right.camera, scene_right.renderer);
             scene_right.renderer.render(scene_right.scene, scene_right.camera);
         }
         render_loop();

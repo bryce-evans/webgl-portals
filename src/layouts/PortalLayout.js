@@ -114,15 +114,6 @@ class PortalLayout extends THREE.Group {
     return [];
   }
 
-  /** Callback used by THREE.
-     * Render the windows in the group here.
-     */
-  onBeforeRender() {
-    for (let i = 0; i < this.portals.length; i++) {
-      this.portals[i].onBeforeRender();
-    }
-  }
-
   raycast(raycaster, intersects) {
     intersects = intersects.concat(raycaster.intersectObjects(this.portals));
     return intersects;

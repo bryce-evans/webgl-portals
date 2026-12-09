@@ -4,7 +4,7 @@
 	branch = master
 [submodule "modules/jquery"]
 	path = modules/jquery
-	url = git://github.com/jquery/jquery
+	url = https://github.com/jquery/jquery
 [submodule "stats.js"]
 	path = modules/stats.js
-	url = git://github.com/mrdoob/stats.js
+	url = https://github.com/mrdoob/stats.js

@@ -15,7 +15,7 @@ import * as THREE from 'three';
  *      Rotation of the scene so it appears in the correct orientation for target portal geometry
  *
  * antialias: boolean (default=true)
- *      Renders with anti-aliasing if true
+ *      Uses up to 4 MSAA samples, capped by renderer support; false disables MSAA.
  *
  * resolution_width: int
  * resolution_height: int
@@ -30,16 +30,17 @@ class PortalMaterial extends THREE.MeshBasicMaterial {
     const name = options.name || '';
 
     super();
-    const antialias = options.antialias || false;
+    const antialias = options.antialias ?? true;
     const resolution_width = options.resolution_width || 1024;
     const resolution_height = options.resolution_height || 1024;
 
     const buffer_texture = new THREE.WebGLRenderTarget(resolution_width, resolution_height, {
       minFilter: THREE.LinearFilter,
-      magFilter: THREE.NearestFilter,
+      magFilter: THREE.LinearFilter,
       format: THREE.RGBAFormat,
       type: THREE.UnsignedByteType,
-      colorSpace: THREE.SRGBColorSpace
+      colorSpace: THREE.SRGBColorSpace,
+      samples: antialias ? Math.min(4, renderer.capabilities.maxSamples) : 0
     });
     buffer_texture.name = name;
     buffer_texture.texture.image.name = name;

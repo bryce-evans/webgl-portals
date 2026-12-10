@@ -1,6 +1,11 @@
 body {
+    margin: 0;
     overflow-x: hidden;
     overflow-y: hidden;
+}
+
+body > canvas {
+    display: block;
 }
 
 #info {
@@ -11,8 +16,19 @@ body {
     transform: translateX(-50%);
     padding: 0.5em 2em;
     border-radius: 0 0 8px 8px;
-    font-family: consolas;
     color: white;
+    font-family: ui-monospace, monospace;
+    font-size: 13px;
+    width: max-content;
+    max-width: calc(100% - 4em);
+    z-index: 3;
+    pointer-events: none;
+}
+
+#info button,
+#info select,
+#info a {
+    pointer-events: auto;
 }
 
 #stats_container>div{
@@ -91,6 +107,10 @@ canvas:focus {
 
 #debug_uvs {
     position: fixed;
+    flex-wrap: wrap;
+    max-height: 100vh;
+    overflow: auto;
+    z-index: 4;
     top: 0;
     left: 0;
 }

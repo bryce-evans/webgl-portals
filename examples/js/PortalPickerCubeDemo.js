@@ -1,8 +1,7 @@
+import * as THREE from 'three';
 import { renderPortals } from '../../src/PortalRenderer.js';
-import { ObjectPicker, Controls } from '/examples/js/utils/Controls.js';
-import { CubePortalLayout } from '/examples/js/layouts/CubePortalLayout.js';
-import { PortalMesh } from '/src/PortalMesh.js';
-import { PortalMaterial } from '/src/PortalMaterial.js';
+import { ObjectPicker, Controls } from './utils/Controls.js';
+import { CubePortalLayout } from '../../src/layouts/CubePortalLayout.js';
 
 
 class PortalPickerCubeDemo {
@@ -21,7 +20,7 @@ class PortalPickerCubeDemo {
     scene.add(new THREE.AmbientLight(0xffffff));
     this.scene = scene;
 
-    var camera = new THREE.OrthographicCamera(width / -80, width / 80, height / 80, height / -80, .1, 100);
+    var camera = new THREE.OrthographicCamera(-10 * width / height, 10 * width / height, 10, -10, .1, 100);
     camera.position.set(11, 11, 11);
     camera.lookAt(new THREE.Vector3(0, 0, 0));
     this.camera = camera;
@@ -48,21 +47,6 @@ class PortalPickerCubeDemo {
       return `hsl(${rand(min_hue, max_hue) | 0}, ${rand(50, 100) | 0}%, 50%)`;
     }
 
-    function randomGray(min_lum = 0, max_lum = 100) {
-      return `hsl(180, 0%, ${rand(min_lum, max_lum) | 0}%)`;
-    }
-
-    // for (let i = 0; i < 25; ++i) {
-    //   const material = new THREE.MeshPhongMaterial({
-    //     color: randomGray(20, 60),
-    //   });
-
-    //   const cube = new THREE.Mesh(geometry, material);
-    //   cube.position.set(rand(-25, 25), rand(-25, 25), rand(-25, 25));
-    //   cube.rotation.set(rand(Math.PI), rand(Math.PI), 0);
-    //   cube.scale.set(rand(2, 6), rand(2, 6), rand(2, 6));
-    //   scene.add(cube);
-    // }
 
     var cube_scenes = [];
     for (var i = 0; i < CubePortalLayout.maxScenes(); i++) {
@@ -88,15 +72,9 @@ class PortalPickerCubeDemo {
     scene.add(portal_cube);
     this.portal = portal_cube;
 
-    var portal_geo = new THREE.PlaneGeometry(10, 10, 1);
-    var portal_mat = new PortalMaterial(cube_scenes[0], camera, this.renderer);
-    this.portal = new PortalMesh(portal_geo, portal_mat, { debug_height: 256, debug_width: 256 });
-    scene.add(this.portal);
-
     if (show_uv_debug) {
-      this.portal.renderDebugUVs(true, $("#debug_uvs"));
+      this.portal.renderDebugUVs(true);
     }
-    //this.renderer.domElement.addEventListener('click', function(e) {this.obj_picker.pick(scene, camera, 0)}.bind(this));
   }
   render() {
     var camera = this.camera;
@@ -107,11 +85,11 @@ class PortalPickerCubeDemo {
     var time = 0.0;
     function render_loop() {
       time += 0.0001;
-      controls.update();
+      controls.update(scene);
       requestAnimationFrame(render_loop)
 
-      //obj_picker.pick(scene, camera, time);
-      renderPortals(scene, camera, renderer);
+      obj_picker.pick(scene, camera, time);
+      if (!controls.frozen) renderPortals(scene, camera, renderer);
       renderer.render(scene, camera);
     }
     render_loop();

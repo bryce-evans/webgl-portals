@@ -1,7 +1,7 @@
 [submodule "modules/three.js"]
 	path = modules/three.js
-	url = https://github.com/mrdoob/three.js
-	branch = master
+	url = https://github.com/bryce-evans/three.js.git
+	branch = website-deployment
 [submodule "modules/jquery"]
 	path = modules/jquery
 	url = https://github.com/jquery/jquery

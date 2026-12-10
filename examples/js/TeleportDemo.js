@@ -1,131 +1,109 @@
+import * as THREE from 'three';
 import { renderPortals } from '../../src/PortalRenderer.js';
-import { ObjectPicker, Controls } from '/examples/js/utils/Controls.js';
-import { CubePortalLayout } from '/src/layouts/CubePortalLayout.js';
-import { PortalMesh } from '/src/PortalMesh.js';
-import { PortalMaterial } from '/src/PortalMaterial.js';
-
+import { Controls } from './utils/Controls.js';
+import { PortalMesh } from '../../src/PortalMesh.js';
+import { PortalMaterial } from '../../src/PortalMaterial.js';
 
 class TeleportDemo {
   constructor() {
-    var show_uv_debug = true;
-
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-    this.renderer.setClearColor(0x222222, 0);
+    this.renderer = new THREE.WebGLRenderer({ antialias: true });
     this.renderer.setPixelRatio(window.devicePixelRatio);
-    var width = window.innerWidth;
-    var height = window.innerHeight;
-    this.renderer.setSize(width, height);
-    this.renderer.setClearAlpha(0.5);
+    this.renderer.setSize(window.innerWidth, window.innerHeight);
     document.body.appendChild(this.renderer.domElement);
-
-    var scene = new THREE.Scene();
-    scene.add(new THREE.AmbientLight(0x888888));
-    scene.add(new THREE.DirectionalLight(0xffffff, 1));
-    this.scene = scene;
-
-    var camera = new THREE.PerspectiveCamera(45, width / height, 1, 1000);
-    //var camera = new THREE.OrthographicCamera(width / -80, width / 80, height / 80, height / -80, 1, 1000);
-    camera.position.set(0, 0, 40);
-    camera.lookAt(new THREE.Vector3(-3, -3, 60));
-    this.camera = camera;
-
-    this.controls = new Controls(camera, this.renderer);
+    this.camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 300);
+    this.camera.position.set(0, 5, 32);
+    this.controls = new Controls(this.camera, this.renderer);
+    this.controls.orbit_controls.target.set(0, 0, -4);
     this.controls.addListeners();
-
-    this.obj_picker = new ObjectPicker(this.renderer.domElement);
-
-    const boxWidth = 1;
-    const boxHeight = 1;
-    const boxDepth = 1;
-    const geometry = new THREE.BoxGeometry(boxWidth, boxHeight, boxDepth);
-
-    function rand(min, max) {
-      if (max === undefined) {
-        max = min;
-        min = 0;
+    this.worldIndex = 0;
+    this.worldNames = ['Stone', 'Emerald'];
+    const geometry = new THREE.BoxGeometry(1, 1, 1);
+    this.worlds = [0, 1].map(index => {
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(index ? 0x092e36 : 0x242630);
+      scene.add(new THREE.HemisphereLight(0xffffff, 0x445566, 2));
+      const light = new THREE.DirectionalLight(0xffffff, 3);
+      light.position.set(4, 12, 10);
+      scene.add(light);
+      const floor = new THREE.Mesh(new THREE.PlaneGeometry(100, 100), new THREE.MeshPhongMaterial({ color: index ? 0x126655 : 0x555563 }));
+      floor.rotation.x = -Math.PI / 2;
+      floor.position.y = -10;
+      scene.add(floor);
+      for (let i = 0; i < 24; i++) {
+        const material = new THREE.MeshPhongMaterial({ color: index ? new THREE.Color().setHSL(0.43 + (i % 4) * 0.025, 0.7, 0.45) : new THREE.Color().setHSL(0.6, 0.07, 0.25 + (i % 5) * 0.1) });
+        const cube = new THREE.Mesh(geometry, material);
+        cube.position.set((i % 6 - 2.5) * 6, -6 + Math.floor(i / 6) * 4, -8 - Math.floor(i / 6) * 8);
+        cube.rotation.set(i * 0.2, i * 0.4, 0);
+        cube.scale.setScalar(2 + (i % 3));
+        scene.add(cube);
       }
-      return min + (max - min) * Math.random();
-    }
-
-    function randomColor(min_hue = 0, max_hue = 360) {
-      return `hsl(${rand(min_hue, max_hue) | 0}, ${rand(50, 100) | 0}%, 50%)`;
-    }
-
-    function randomGray(min_lum = 0, max_lum = 100) {
-      return `hsl(180, 0%, ${rand(min_lum, max_lum) | 0}%)`;
-    }
-
-    for (let i = 0; i < 10; ++i) {
-      const material = new THREE.MeshPhongMaterial({
-        color: randomGray(20, 60),
-      });
-
-      const cube = new THREE.Mesh(geometry, material);
-      cube.position.set(rand(-25, 25), rand(-25, 25), rand(-25, 25));
-      cube.rotation.set(rand(Math.PI), rand(Math.PI), 0);
-      cube.scale.set(rand(2, 6), rand(2, 6), rand(2, 6));
-      scene.add(cube);
-    }
-
-    var innerscene = new THREE.Scene();
-    innerscene.add(new THREE.AmbientLight(0x888888));
-    innerscene.add(new THREE.DirectionalLight(0xffffff, 1));
-    const numObjects = 20;
-    for (let j = 0; j < numObjects; ++j) {
-      const material = new THREE.MeshPhongMaterial({
-        color: randomColor(160, 160 + 30),
-      });
-
-      const cube = new THREE.Mesh(geometry, material);
-      cube.position.set(rand(-20, 20), rand(-20, 20), rand(-2, -40));
-      cube.rotation.set(rand(Math.PI), rand(Math.PI), 0);
-      cube.scale.set(rand(1, 3), rand(1, 3), rand(1, 3));
-      innerscene.add(cube);
-    }
-
-    // Separate renderers don't work?...
-    // var portal_renderer = new THREE.WebGLRenderer({ antialias: true });
-    // portal_renderer.setSize(width , height);
-    // portal_renderer.setPixelRatio( window.devicePixelRatio );
-
-    var portal_geo = new THREE.CircleGeometry(5, 64);
-    // Testing non-planar geometry.
-    // new THREE.SphereGeometry( 5, 32, 32, 0, Math.PI, 0, Math.PI );
-    portal_geo.scale(1, 2, 1);
-    var portal_mat = new PortalMaterial(innerscene, camera, this.renderer);
-    this.portal = new PortalMesh(portal_geo, portal_mat, { debug_height: 256, debug_width: 256 });
-    scene.add(this.portal);
-
-    var ring_geo = new THREE.RingGeometry(4.9, 5, 128);
-    ring_geo.scale(1, 2, 1);
-    var ring_mat = new THREE.MeshBasicMaterial({ color: 0xff8800, side: THREE.DoubleSide });
-    var ring = new THREE.Mesh(ring_geo, ring_mat);
-    // prevent z-fighting.
-    ring.position.set(0, 0, 0.001);
-    scene.add(ring);
-
-    if (show_uv_debug) {
-      this.portal.renderDebugUVs(true, $("#debug_uvs"));
-    }
+      return scene;
+    });
+    this.scene = this.worlds[0];
+    const portalGeometry = new THREE.CircleGeometry(5, 64);
+    portalGeometry.scale(1, 1.6, 1);
+    const material = new PortalMaterial(this.worlds[1], this.camera, this.renderer);
+    material.side = THREE.DoubleSide;
+    this.portal = new PortalMesh(portalGeometry, material, { debug_height: 192, debug_width: 192 });
+    this.portal.renderDebugUVs(true);
+    this.scene.add(this.portal);
+    const ringGeometry = new THREE.RingGeometry(5, 5.2, 96);
+    ringGeometry.scale(1, 1.6, 1);
+    this.ring = new THREE.Mesh(ringGeometry, new THREE.MeshBasicMaterial({ color: 0xffaa33, side: THREE.DoubleSide }));
+    this.scene.add(this.ring);
+    this.raycaster = new THREE.Raycaster();
+    this.pointer = new THREE.Vector2();
+    let start = null;
+    const canvas = this.renderer.domElement;
+    canvas.addEventListener('pointerdown', event => {
+      if (!event.isPrimary) {
+        start = null;
+      } else if (event.button === 0) {
+        start = { x: event.clientX, y: event.clientY, id: event.pointerId, dragged: false };
+      }
+    });
+    canvas.addEventListener('pointermove', event => {
+      if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 5) start.dragged = true;
+    });
+    canvas.addEventListener('lostpointercapture', () => { start = null; });
+    canvas.addEventListener('pointercancel', () => { start = null; });
+    canvas.addEventListener('pointerup', event => {
+      if (!start || start.id !== event.pointerId) return;
+      const moved = Math.hypot(event.clientX - start.x, event.clientY - start.y);
+      const dragged = start.dragged;
+      start = null;
+      if (dragged || moved > 5) return;
+      const rect = canvas.getBoundingClientRect();
+      this.pointer.set((event.clientX - rect.left) / rect.width * 2 - 1, 1 - (event.clientY - rect.top) / rect.height * 2);
+      this.scene.updateMatrixWorld();
+      this.camera.updateMatrixWorld();
+      this.raycaster.setFromCamera(this.pointer, this.camera);
+      const hit = this.raycaster.intersectObjects(this.scene.children, false)[0];
+      if (hit && hit.object === this.portal) this.teleport();
+    });
   }
-  render() {
-    var camera = this.camera;
-    var renderer = this.renderer;
-    var controls = this.controls;
-    var scene = this.scene;
-    var obj_picker = this.obj_picker;
-    var time = 0.0;
-    function render_loop() {
-      time += 0.0001;
-      controls.update();
-      requestAnimationFrame(render_loop)
 
-      obj_picker.pick(scene, camera, time);
-      renderPortals(scene, camera, renderer);
-      renderer.render(scene, camera);
-    }
-    render_loop();
+  teleport() {
+    this.worldIndex = 1 - this.worldIndex;
+    this.scene = this.worlds[this.worldIndex];
+    // Both worlds share coordinates, so entering preserves the exact view seen
+    // through the aperture. Move the doorway too, allowing a return trip.
+    this.scene.add(this.portal, this.ring);
+    this.portal.material.scene = this.worlds[1 - this.worldIndex];
+    this.ring.material.color.setHex(this.worldIndex ? 0x66ccff : 0xffaa33);
+    document.getElementById('world-name').textContent = this.worldNames[this.worldIndex];
+    renderPortals(this.scene, this.camera, this.renderer);
+  }
+
+  render() {
+    const frame = () => {
+      this.controls.update(this.scene);
+      if (!this.controls.frozen) renderPortals(this.scene, this.camera, this.renderer);
+      this.renderer.render(this.scene, this.camera);
+      requestAnimationFrame(frame);
+    };
+    frame();
   }
 }
 
-export { TeleportDemo }
+export { TeleportDemo };

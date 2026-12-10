@@ -71,10 +71,35 @@ converted correctly between linear and output color spaces. Clear transparent
 scenes to black with zero alpha. The nearest portal copies its RGBA rather than
 blending with hidden portal faces; opaque scene backgrounds remain opaque.
 
+The bundled Three.js WebGL renderer also accepts optional
+`scene.userData.transmissionRenderTargetOptions` (`width`, `height`, `samples`)
+for glass's separate transmission framebuffer. Explicit `samples: 0` disables
+its MSAA; absent options preserve Three.js's four-sample, viewport-sized defaults.
+This is independent of portal-target MSAA and never changes renderer-global
+settings. Rebuild Three.js distributions with its `npm run build` after changing
+the source; publish nested dependency revisions before their containing repo.
+
 `renderDebugUVs(true, container)` lazily creates 2D previews. Only visible portal
 previews are updated, by reading the already-rendered target and projecting UV
 outlines. Debugging adds pixel readback work but no extra scene renders or WebGL
 contexts. Production rendering does not recompute geometry UVs.
+
+### Running the demos
+
+See the [demo gallery](examples/README.md) for all nine examples, animated GIFs,
+controls, and verification notes. From this repository's root:
+
+```sh
+git submodule update --init --recursive
+npm --prefix modules/three.js ci
+npm --prefix modules/three.js run build
+python3 -m http.server 8767
+```
+
+Open `http://localhost:8767/examples/`. The framework and examples are native
+browser ES modules; only the bundled Three.js dependency has a build step.
+Each example uses a relative import map and also works when this repository is
+served below a containing site's URL prefix.
 
 ### Features
 * Perspective correct textures through multiple layers of portals.

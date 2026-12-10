@@ -1,227 +1,165 @@
-/**
- * Improved controls over the standard THREE.OrbitControls.
- * Adds listeners to show debug info on keypress.
- */
-
-
+import * as THREE from 'three';
 import { OrbitControls } from '../../../modules/three.js/examples/jsm/controls/OrbitControls.js';
 import { PortalMesh } from '../../../src/PortalMesh.js';
-
 
 class Controls {
     constructor(camera, renderer) {
         this.orbit_controls = new OrbitControls(camera, renderer.domElement);
         this.orbit_controls.enableDamping = true;
-
         this.renderer = renderer;
         this.camera = camera;
         this.show_debug_uvs = false;
+        this.frozen = false;
     }
 
-    update() {
+    update(scene) {
         this.orbit_controls.update();
-    }
-    
-    addListeners() {
-        function onWindowResize() {
-            this.camera.aspect = window.innerWidth / window.innerHeight;
-            this.camera.updateProjectionMatrix();
-            this.renderer.setSize(window.innerWidth, window.innerHeight);
+        if (scene && this.debugVisible !== this.show_debug_uvs) {
+            scene.traverse(object => {
+                if (object instanceof PortalMesh) object.renderDebugUVs(this.show_debug_uvs);
+            });
+            this.debugVisible = this.show_debug_uvs;
         }
-        window.addEventListener('resize', onWindowResize.bind(this), false);
+    }
 
-        window._FREEZE_ALL_PORTALS = false;
-        $(document).keydown(function(event) {
-            if (event.which == 32) {
-                // space bar: Show debug pane.
-                $('#debug_uvs').show();
-                this.show_debug_uvs = true;
-            } else if (event.which == 70) {
-                // F: freeze textures.
-                window._FREEZE_ALL_PORTALS = !window._FREEZE_ALL_PORTALS;
+    addListeners() {
+        const camera = this.camera;
+        const viewHeight = camera.isOrthographicCamera ? camera.top - camera.bottom : 0;
+        window.addEventListener('resize', () => {
+            const aspect = window.innerWidth / window.innerHeight;
+            if (camera.isOrthographicCamera) {
+                camera.left = -viewHeight * aspect / 2;
+                camera.right = viewHeight * aspect / 2;
+            } else {
+                camera.aspect = aspect;
             }
-        }.bind(this));
-
-        $(document).keyup(function(event) {
-            if (event.which == 32) {
-                $('#debug_uvs').hide();
-                this.show_debug_uvs = false;
+            camera.updateProjectionMatrix();
+            this.renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+        const showDebug = show => {
+            this.show_debug_uvs = show;
+            const panel = document.getElementById('debug_uvs');
+            if (panel) panel.style.display = show ? 'flex' : 'none';
+        };
+        window.addEventListener('keydown', event => {
+            if (event.code === 'Space') {
+                event.preventDefault();
+                showDebug(true);
+            } else if (event.code === 'KeyF' && !event.repeat) {
+                this.frozen = !this.frozen;
             }
-        }.bind(this));
+        });
+        window.addEventListener('keyup', event => {
+            if (event.code === 'Space') showDebug(false);
+        });
+        window.addEventListener('blur', () => showDebug(false));
     }
 }
 
+// These screen-projected portals retain screen coordinates across views. Recast
+// through each material's camera, not the outer camera or the geometry's UVs.
 class ObjectPicker {
     constructor(domElement) {
         this.domElement = domElement;
-
         this.raycaster = new THREE.Raycaster();
+        this.pickPosition = new THREE.Vector2(-100000, -100000);
         this.pickedObject = null;
         this.pickedObjectSavedColor = 0;
-
-        this.mousedownPosition = { x: -1, y: -1 };
-        this.mousedown = false;
-        this.mobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
-
-        if (this.mobile) {
-            // Mobile.
-            domElement.addEventListener('touchstart', this.pointerDown.bind(this));
-            domElement.addEventListener('touchstart', this.setPickPosition.bind(this));
-            domElement.addEventListener('touchend', this.clickHandler.bind(this));
-            domElement.addEventListener('touchmove', this.touchMove.bind(this));
-
-        } else {
-            // Desktop.
-            domElement.addEventListener('pointerdown', this.pointerDown.bind(this));
-            domElement.addEventListener('pointerdown', this.pointerDown.bind(this));
-            domElement.addEventListener('pointerup', this.clickHandler.bind(this));
-
-            domElement.addEventListener('mousemove', this.setPickPosition.bind(this));
-            domElement.addEventListener('mouseout', this.clearPickPosition.bind(this));
-            domElement.addEventListener('mouseleave', this.clearPickPosition.bind(this));
-        }
-
-        this.pickPosition = { x: 0, y: 0 };
-        this.clearPickPosition();
-    }
-
-    pointerDown(event) {
-        this.clicked = true;
-        this.mousedown = true;
-        this.mousedownPosition = { x: event.clientX, y: event.clientY };
-    }
-
-    getCanvasRelativePosition(event) {
-        const rect = this.domElement.getBoundingClientRect();
-
-        // Mobile handling.
-        if (event.touches) {
-            event = event.touches[0];
-        }
-
-        return {
-            x: (event.clientX - rect.left) * this.domElement.width / rect.width,
-            y: (event.clientY - rect.top) * this.domElement.height / rect.height,
+        this.pointer = null;
+        this.touch = false;
+        this.clicked = false;
+        this.visited = new Set();
+        domElement.addEventListener('pointerdown', event => {
+            if (!event.isPrimary) {
+                if (this.pointer) this.pointer.cancelled = true;
+                return;
+            }
+            this.touch = event.pointerType === 'touch';
+            this.pointer = { id: event.pointerId, x: event.clientX, y: event.clientY,
+                cancelled: event.button !== 0 };
+            this.setPickPosition(event);
+        });
+        domElement.addEventListener('pointermove', event => {
+            if (!event.isPrimary) return;
+            this.setPickPosition(event);
+            if (this.pointer && Math.hypot(event.clientX - this.pointer.x,
+                event.clientY - this.pointer.y) > 5) this.pointer.cancelled = true;
+        });
+        domElement.addEventListener('pointerup', event => {
+            if (!this.pointer || this.pointer.id !== event.pointerId) return;
+            this.clicked = !this.pointer.cancelled && Math.hypot(event.clientX - this.pointer.x,
+                event.clientY - this.pointer.y) <= 5;
+            this.setPickPosition(event);
+            this.pointer = null;
+            if (this.touch && !this.clicked) this.clearPickPosition();
+        });
+        const cancel = () => {
+            this.pointer = null;
+            this.clicked = false;
+            this.clearPickPosition();
         };
+        domElement.addEventListener('pointercancel', cancel);
+        domElement.addEventListener('lostpointercapture', () => {
+            if (this.pointer) cancel();
+        });
+        domElement.addEventListener('pointerleave', () => {
+            if (this.pointer) this.pointer.cancelled = true;
+            this.clearPickPosition();
+        });
+        window.addEventListener('blur', cancel);
     }
 
-    /**
-     * Unused. TODO: fix this.
-     * @param {*} event
-     */
-    onDrag(event) {
-        console.log("mouse drag");
-        const pos = this.getCanvasRelativePosition(event);
-        const del_x = pos.x - this.mousedownPosition.x;
-        const del_y = pos.y - this.mousedownPosition.y;
-        if (del_x * del_x + del_y * del_y > 10) {
-            console.log("dragged!");
-            this.dragged = true;
-        }
-    }
-
-    touchMove(event) {}
-
-    /**
-     * Set picked object, mark mouse moved.
-     * @param {Event} event
-     */
     setPickPosition(event) {
-        const pos = this.getCanvasRelativePosition(event);
-        this.pickPosition.x = (pos.x / this.domElement.width) * 2 - 1;
-        this.pickPosition.y = (pos.y / this.domElement.height) * -2 + 1; // note we flip Y
+        const rect = this.domElement.getBoundingClientRect();
+        this.pickPosition.set((event.clientX - rect.left) / rect.width * 2 - 1,
+            1 - (event.clientY - rect.top) / rect.height * 2);
     }
 
     clearPickPosition() {
-        // unlike the mouse which always has a position
-        // if the user stops touching the screen we want
-        // to stop picking. For now we just pick a value
-        // unlikely to pick something
-        this.pickPosition.x = -100000;
-        this.pickPosition.y = -100000;
-        //console.log(this.pickPosition);
+        this.pickPosition.set(-100000, -100000);
     }
 
-    getEmissive(obj) {
-        if (!(obj.material instanceof THREE.MeshPhongMaterial)) {
-            return;
+    pick(scene, camera, time = 0) {
+        const previous = this.pickedObject;
+        if (previous && !previous.clicked && previous.material.emissive) {
+            previous.material.emissive.setHex(this.pickedObjectSavedColor);
         }
-        obj.material.emissive.getHex();
-    }
-
-    setEmissive(obj, color) {
-        if (!(obj.material instanceof THREE.MeshPhongMaterial)) {
-            return;
-        }
-        obj.material.emissive.setHex(color);
-    }
-
-    pick(scene, camera, time) {
-        // Store previous data for restoring color.
-        this.prevPicked = this.pickedObject;
-        this.prevColor = this.pickedObjectSavedColor;
-
-        var normalizedPosition = this.pickPosition;
-
-        this.raycaster.setFromCamera(normalizedPosition, camera);
-        var intersectedObjects = this.raycaster.intersectObjects(scene.children);
-
-        var max_jumps = -1;
-        while (intersectedObjects.length && max_jumps !== 0) {
-            // pick the first object. It's the closest one
-            var pickedObject = intersectedObjects[0].object;
-            if (pickedObject instanceof PortalMesh) {
-                //this.raycaster.setFromCamera(normalizedPosition, camera);
-                //this.raycaster.setFromCamera(intersectedObjects[0].uv, pickedObject.material.camera);
-                intersectedObjects = this.raycaster.intersectObjects(pickedObject.material.scene.children);
-                max_jumps--;
+        this.pickedObject = null;
+        this.visited.clear();
+        while (scene && !this.visited.has(scene)) {
+            this.visited.add(scene);
+            scene.updateMatrixWorld();
+            camera.updateWorldMatrix(true, false);
+            this.raycaster.setFromCamera(this.pickPosition, camera);
+            const hit = this.raycaster.intersectObjects(scene.children).find(({ object }) => {
+                for (let parent = object; parent; parent = parent.parent) {
+                    if (!parent.visible) return false;
+                }
+                return object.material && object.material.visible;
+            });
+            if (!hit) break;
+            const object = hit.object;
+            if (object instanceof PortalMesh) {
+                scene = object.material.scene;
+                camera = object.material.camera;
             } else {
+                if (object.material.emissive) this.pickedObject = object;
                 break;
             }
         }
-
-        // New valid picked object.
-        this.pickedObject = pickedObject;
-        if (pickedObject && !pickedObject.clicked) {
-            if (pickedObject !== this.prevPicked) {
-                this.pickedObjectSavedColor = this.getEmissive(pickedObject);
+        const picked = this.pickedObject;
+        if (picked) {
+            this.pickedObjectSavedColor = picked.material.emissive.getHex();
+            if (this.clicked) {
+                picked.clicked = true;
+                picked.material.emissive.setHex(0xffffff);
+            } else if (!picked.clicked && !this.pointer && !this.touch) {
+                picked.material.emissive.setHex(0xff0000 + (Math.round((Math.cos(time * 2000) + 1) * 127.5) << 8));
             }
-
-            // Set its emissive color to flashing red/yellow:
-
-            // Blink.
-            //pickedObject.material.emissive.setHex((time * 1000) % 2 > 1 ? 0xFFFF00 : 0xFF0000);
-
-            // Highlight on hover only.
-            if (!this.mousedown && !this.mobile) {
-                // Smooth transition between red and orange.
-                this.setEmissive(pickedObject, (0xFF0000 + ((((Math.cos(time * 2000) + 1) / 2) * 0xFF) << 8)));
-            }
-        }
-
-        // Handle click events.
-        // We put this here to handle the case the click comes in the middle of executing this fn.
-
-        // If there's a click, set to white no matter what.
-        if (this.clicked && this.pickedObject) {
-            this.setEmissive(this.pickedObject, 0xFFFFFF);
-            this.pickedObject.clicked = true;
-            this.pickedObjectSavedColor = 0xFFFFFF;
         }
         this.clicked = false;
-
-        // No picked object, reset the color of the last touched item.
-        if (this.prevPicked && this.prevPicked != pickedObject && !this.prevPicked.clicked) {
-            this.setEmissive(this.prevPicked, this.prevColor);
-        }
-    }
-
-    clickHandler(e) {
-        this.mousedown = false;
-        //mouse is up, reset down position
-        this.mousedownPosition = { x: -1, y: -1 };
+        if (this.touch && !this.pointer) this.clearPickPosition();
     }
 }
-
 
 export { Controls, ObjectPicker };

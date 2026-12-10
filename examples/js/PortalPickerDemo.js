@@ -1,8 +1,8 @@
+import * as THREE from 'three';
 import { renderPortals } from '../../src/PortalRenderer.js';
-import { ObjectPicker, Controls } from '/examples/js/utils/Controls.js';
-import { CubePortalLayout } from '/examples/js/layouts/CubePortalLayout.js';
-import { PortalMesh } from '/src/PortalMesh.js';
-import { PortalMaterial } from '/src/PortalMaterial.js';
+import { ObjectPicker, Controls } from './utils/Controls.js';
+import { PortalMesh } from '../../src/PortalMesh.js';
+import { PortalMaterial } from '../../src/PortalMaterial.js';
 
 
 class PortalPickerDemo {
@@ -81,11 +81,6 @@ class PortalPickerDemo {
       innerscene.add(cube);
     }
 
-    // Separate renderers don't work?...
-    // var portal_renderer = new THREE.WebGLRenderer({ antialias: true });
-    // portal_renderer.setSize(32,32);
-    // portal_renderer.setPixelRatio( window.devicePixelRatio );
-
     var portal_geo = new THREE.CircleGeometry(5, 64);
     portal_geo.scale(1, 2, 1);
     var portal_mat = new PortalMaterial(innerscene, camera, this.renderer);
@@ -101,7 +96,7 @@ class PortalPickerDemo {
     scene.add(ring);
 
     if (show_uv_debug) {
-      this.portal.renderDebugUVs(true, container=$("#debug_uvs"));
+      this.portal.renderDebugUVs(true);
     }
   }
   render() {
@@ -112,16 +107,14 @@ class PortalPickerDemo {
     var obj_picker = this.obj_picker;
     var time = 0.0;
     function render_loop() {
-      window.PORTAL_STATS.begin()
 
       time += 0.0001;
-      controls.update();
+      controls.update(scene);
 
       obj_picker.pick(scene, camera, time);
-      renderPortals(scene, camera, renderer);
+      if (!controls.frozen) renderPortals(scene, camera, renderer);
       renderer.render(scene, camera);
       
-      window.PORTAL_STATS.end();
 
       requestAnimationFrame(render_loop)
     }

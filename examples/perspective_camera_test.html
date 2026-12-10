@@ -1,29 +1,34 @@
-<!DOCTYPE>
+<!DOCTYPE html>
 <html>
 
 <head>
+	<meta charset="utf-8">
 	<title>WebGL Portals | Perspective Camera Test</title>
-	<script type="text/javascript" src="/modules/jquery/build/jquery-3.5.1.min.js"></script>
-	<script type="text/javascript" src="/modules/three.js/build/three.module.js"></script>
-	<script data-src="/src/shaders/portal.vertex" type="x-shader/x-vertex" id="vertexShader"></script>
-	<script data-src="/src/shaders/portal.frag" type="x-shader/x-fragment" id="fragmentShader"></script>
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<link rel="icon" href="data:,">
+	<script type="importmap">{"imports":{"three":"../modules/three.js/build/three.module.js"}}</script>
 	<link rel="stylesheet" href="./css/demo_base.css">
+	<style>
+		#comparison { display: flex; width: 100vw; height: 100vh; }
+		#comparison > div { width: 50%; min-width: 0; height: 100%; position: relative; }
+		.view-label { position: absolute; left: 0; bottom: 24px; width: 100%; text-align: center; color: white; pointer-events: none; }
+		#info { pointer-events: auto; }
+	</style>
 </head>
 
 <body>
-	<div id="info">Perspective Camera Test<br>Uncorrected (affine transformation) on left, Corrected perspective on right.</div>
-	<div id="debug_uvs" style="display: none;"></div>
+	<div id="info">Portal Projection Comparison<br>Drag either view to orbit · Scroll to zoom<br>
+		<label>Camera: <select id="projection"><option value="perspective">Perspective</option><option value="orthographic">Orthographic</option></select></label>
+	</div>
+	<div id="comparison">
+		<div id="uncorrected"><span class="view-label">Uncorrected texture interpolation</span></div>
+		<div id="corrected"><span class="view-label">Corrected screen-space projection</span></div>
+	</div>
 
 	<script type="module">
-		import { Utils } from '/examples/js/utils/Utils.js';
-		import { PerspectiveCameraTest } from '/examples/js/PerspectiveCameraTest.js';
-
-		$(document).ready(function () {
-			Utils.loadShaders(function () {
-				var page = new PerspectiveCameraTest();
-				page.render();
-			});
-		});
+		import { PerspectiveCameraTest } from './js/PerspectiveCameraTest.js';
+		window.demo = new PerspectiveCameraTest();
+		window.demo.render();
 	</script>
 </body>
 

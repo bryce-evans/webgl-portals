@@ -1,7 +1,8 @@
+import * as THREE from 'three';
 import { renderPortals } from '../../src/PortalRenderer.js';
-import { ObjectPicker, Controls } from '/examples/js/utils/Controls.js';
-import { CubePortalLayout } from '/examples/js/layouts/CubePortalLayout.js';
-import { RandomGeometryScene } from '/examples/js/utils/RandomGeometryScene.js';
+import { Controls } from './utils/Controls.js';
+import { CubePortalLayout } from '../../src/layouts/CubePortalLayout.js';
+import { RandomGeometryScene } from './utils/RandomGeometryScene.js';
 
 
 class PortalCubeDemo {
@@ -22,7 +23,7 @@ class PortalCubeDemo {
     scene.add(new THREE.AmbientLight(0xffffff));
     this.scene = scene;
 
-    var camera = new THREE.OrthographicCamera(width / -80, width / 80, height / 80, height / -80, 1, 1000);
+    var camera = new THREE.OrthographicCamera(-10 * width / height, 10 * width / height, 10, -10, 1, 1000);
     camera.position.set(11, 11, 11);
     camera.lookAt(new THREE.Vector3(0, 0, 0));
     this.camera = camera;
@@ -30,7 +31,6 @@ class PortalCubeDemo {
     this.controls = new Controls(camera, this.renderer);
     this.controls.addListeners();
 
-    this.obj_picker = new ObjectPicker(this.renderer.domElement);
 
     var cube_scenes = [];
     for (var i = 0; i < CubePortalLayout.maxScenes(); i++) {
@@ -50,13 +50,11 @@ class PortalCubeDemo {
     var renderer = this.renderer;
     var controls = this.controls;
     var scene = this.scene;
-    var obj_picker = this.obj_picker;
     function render_loop() {
-      controls.update();
+      controls.update(scene);
       requestAnimationFrame(render_loop)
 
-      obj_picker.pick(scene, camera, 0);
-      renderPortals(scene, camera, renderer);
+      if (!controls.frozen) renderPortals(scene, camera, renderer);
       renderer.render(scene, camera);
     }
     render_loop();

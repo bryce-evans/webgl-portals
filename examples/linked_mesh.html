@@ -1,303 +1,157 @@
 <!DOCTYPE html>
 <html lang="en">
-    <head>
-        <title>three.js webgl - transform controls</title>
-        <meta charset="utf-8">
-        <meta name="viewport" content="width=device-width, user-scalable=no, minimum-scale=1.0, maximum-scale=1.0">
-        <script type="importmap">
-            {
-                "imports": {
-                    "three": "/modules/three.js/build/three.module.js"
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>WebGL Portals | Linked Mesh</title>
+    <script type="importmap">{"imports":{"three":"../modules/three.js/build/three.module.js"}}</script>
+    <link rel="stylesheet" href="./css/demo_base.css">
+</head>
+<body>
+    <div id="info">Linked Mesh — drag the cube's handles through either portal<br>
+        Q: world/local · W: translate · E: rotate · R: scale · C: perspective/orthographic<br>
+        Drag elsewhere to orbit; scroll to zoom. Release beyond a portal to transfer the handles.
+    </div>
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from '../modules/three.js/examples/jsm/controls/OrbitControls.js';
+        import { TransformControls } from '../modules/three.js/examples/jsm/controls/TransformControls.js';
+        import { PortalMesh } from '../src/PortalMesh.js';
+        import { PortalMaterial } from '../src/PortalMaterial.js';
+        import { renderPortals } from '../src/PortalRenderer.js';
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setPixelRatio(window.devicePixelRatio);
+        renderer.localClippingEnabled = true;
+        document.body.appendChild(renderer.domElement);
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x20252d);
+        scene.add(new THREE.HemisphereLight(0xffffff, 0x526079, 2));
+        const light = new THREE.DirectionalLight(0xffffff, 2);
+        light.position.set(3, 9, 7);
+        scene.add(light);
+        scene.add(new THREE.GridHelper(24, 24, 0x778899, 0x444c58));
+        const perspective = new THREE.PerspectiveCamera(50, 1, 0.1, 200);
+        const orthographic = new THREE.OrthographicCamera(-10, 10, 8, -8, 0.1, 200);
+        let camera = perspective;
+        camera.position.set(10, 9, 15);
+        camera.layers.enable(1);
+        const orbit = new OrbitControls(camera, renderer.domElement);
+        orbit.target.set(0, 2, 0);
+        orbit.update();
+        const control = new TransformControls(camera, renderer.domElement);
+        control.setSpace('local');
+        const helper = control.getHelper();
+        control.getRaycaster().layers.set(1);
+        helper.traverse(object => object.layers.set(1));
+        scene.add(helper);
+
+        const geometry = new THREE.PlaneGeometry(4, 5);
+        const portals = [0xff9933, 0x3399ff].map((color, index) => {
+            const material = new PortalMaterial(scene, camera.clone(), renderer);
+            const portal = new PortalMesh(geometry, material);
+            portal.position.set(index ? 4 : -4, 2.5, index ? -2 : 2);
+            portal.rotation.y = index ? -Math.PI / 5 : Math.PI / 5;
+            scene.add(portal);
+            const border = new THREE.LineSegments(new THREE.EdgesGeometry(geometry), new THREE.LineBasicMaterial({ color }));
+            portal.add(border);
+            portal.updateWorldMatrix(true, false);
+            portal.userData.clip = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0).applyMatrix4(portal.matrixWorld);
+            return portal;
+        });
+        const texture = new THREE.TextureLoader().load('./rsc/textures/uv_test_map.jpeg');
+        texture.colorSpace = THREE.SRGBColorSpace;
+        const cubeGeometry = new THREE.BoxGeometry(2, 2, 2);
+        let source = portals[0], destination = portals[1];
+        let mesh = new THREE.Mesh(cubeGeometry, new THREE.MeshLambertMaterial({ map: texture, clippingPlanes: [source.userData.clip] }));
+        let linkedMesh = new THREE.Mesh(cubeGeometry, new THREE.MeshLambertMaterial({ map: texture, clippingPlanes: [destination.userData.clip] }));
+        mesh.position.set(0, 0, 0.5).applyMatrix4(source.matrixWorld);
+        mesh.quaternion.copy(source.quaternion);
+        linkedMesh.matrixAutoUpdate = false;
+        scene.add(mesh, linkedMesh);
+        control.attach(mesh);
+        const halfTurn = new THREE.Matrix4().makeRotationY(Math.PI);
+        const inverse = new THREE.Matrix4();
+        const mapping = new THREE.Matrix4();
+        const mappedCamera = new THREE.Matrix4();
+        function portalMapping(from, to) {
+            return mapping.copy(to.matrixWorld).multiply(halfTurn).multiply(inverse.copy(from.matrixWorld).invert());
+        }
+        function updateLinkedMesh() {
+            mesh.updateWorldMatrix(true, false);
+            linkedMesh.matrix.multiplyMatrices(portalMapping(source, destination), mesh.matrixWorld);
+            linkedMesh.matrix.decompose(linkedMesh.position, linkedMesh.quaternion, linkedMesh.scale);
+            linkedMesh.matrixWorldNeedsUpdate = true;
+        }
+        control.addEventListener('dragging-changed', event => {
+            orbit.enabled = !event.value;
+            if (!event.value && source.userData.clip.distanceToPoint(mesh.position) < 0) {
+                updateLinkedMesh();
+                [mesh, linkedMesh] = [linkedMesh, mesh];
+                [source, destination] = [destination, source];
+                mesh.matrixAutoUpdate = true;
+                linkedMesh.matrixAutoUpdate = false;
+                control.attach(mesh);
+            }
+        });
+        function resize() {
+            const aspect = window.innerWidth / window.innerHeight;
+            perspective.aspect = aspect;
+            perspective.updateProjectionMatrix();
+            orthographic.left = -8 * aspect;
+            orthographic.right = 8 * aspect;
+            orthographic.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+        window.addEventListener('resize', resize);
+        window.addEventListener('keydown', event => {
+            if (event.repeat) return;
+            switch (event.code) {
+                case 'KeyQ': control.setSpace(control.space === 'local' ? 'world' : 'local'); break;
+                case 'KeyW': control.setMode('translate'); break;
+                case 'KeyE': control.setMode('rotate'); break;
+                case 'KeyR': control.setMode('scale'); break;
+                case 'KeyC': {
+                    const previous = camera;
+                    camera = camera === perspective ? orthographic : perspective;
+                    camera.position.copy(previous.position);
+                    camera.quaternion.copy(previous.quaternion);
+                    camera.layers.enable(1);
+                    orbit.object = camera;
+                    control.camera = camera;
+                    for (const portal of portals) {
+                        portal.camera = camera.clone();
+                        portal.camera.layers.set(0);
+                        portal.material.setCamera(portal.camera);
+                    }
+                    orbit.update();
+                    break;
                 }
             }
-        </script>
-
-        <link rel="stylesheet" href="/examples/css/demo_base.css">
-    </head>
-    <body>
-
-        <div id="info">
-            "Q" toggle world/local space <br />
-            "W" translate | "E" rotate | "R" scale<br />
-            "C" toggle camera 
-        </div>
-
-        <script type="module">
-
-            import * as THREE from 'three';
-
-            import { OrbitControls } from '/modules/three.js/examples/jsm/controls/OrbitControls.js';
-            import { TransformControls } from '/modules/three.js/examples/jsm/controls/TransformControls.js';
-            
-            import { PortalMesh } from '/src/PortalMesh.js';
-            import { PortalMaterial } from '/src/PortalMaterial.js';
-            import { renderPortals } from '../src/PortalRenderer.js';
-
-            let cameraPersp, cameraOrtho, currentCamera;
-            let scene, renderer, control, dummy_control, orbit, mesh, linked_mesh;
-
-            init();
-            render();
-
-            function init() {
-
-                renderer = new THREE.WebGLRenderer();
-                renderer.setPixelRatio( window.devicePixelRatio );
-                renderer.setSize( window.innerWidth, window.innerHeight );
-                renderer.localClippingEnabled = true;
-                document.body.appendChild( renderer.domElement );
-
-                const aspect = window.innerWidth / window.innerHeight;
-
-                cameraPersp = new THREE.PerspectiveCamera( 50, aspect, 1, 3000 );
-                cameraOrtho = new THREE.OrthographicCamera( - 6 * aspect, 6 * aspect, 6, - 6, 0.01, 300 );
-                currentCamera = cameraPersp;
-
-                currentCamera.position.set( 7, 11, 7 );
-                currentCamera.lookAt( 0, 20, 0 );
-
-                scene = new THREE.Scene();
-                scene.add( new THREE.GridHelper( 10, 10, 0x888888, 0x444444 ) );
-
-                var light = new THREE.DirectionalLight( 0xffffff, 1 );
-                light.position.set( 1, 1, 1 );
-                scene.add( light );
-
-                light = new THREE.AmbientLight( 0x444444 );
-                scene.add( light );
-
-                const texture = new THREE.TextureLoader().load( '/examples/rsc/textures/uv_test_map.jpeg', render );
-
-                orbit = new OrbitControls( currentCamera, renderer.domElement );
-                orbit.update();
-                orbit.addEventListener( 'change', render );
-
-                control = new TransformControls( currentCamera, renderer.domElement );
-                control.addEventListener( 'change', render );
-                control.setSpace( 'local' );
-
-                control.addEventListener( 'dragging-changed', function ( event ) {
-                    console.log(window.flip_linked_meshes);
-                    if (window.flip_linked_meshes) {
-                        window.control.detach(window.mesh);
-                        [window.mesh, window.linked_mesh] = [window.linked_mesh, window.mesh];
-                        [window.plane, window.plane2] = [window.plane2, window.plane];
-                        [window.clip1, window.clip2] = [window.clip2, window.clip1];
-
-                        let mat = window.mesh.matrixWorld.clone();
-                        window.control.attach(window.mesh);
-
-                        window.control.object.position.setFromMatrixPosition(mat);
-                        window.control.object.rotation.setFromRotationMatrix(mat);
-
-                        window.mesh.matrixAutoUpdate  = true;
-                        window.linked_mesh.matrixAutoUpdate  = false;
-                    }
-                    orbit.enabled = !event.value;
-                });
-
-                dummy_control = new TransformControls( currentCamera, renderer.domElement );
-				dummy_control.addEventListener( 'change', render );
-				dummy_control.setSpace( "local" );
-                dummy_control.visible = false;
-				dummy_control.addEventListener( 'dragging-changed', function ( event ) {
-					orbit.enabled = ! event.value;
-				} );
-
-                // Assumes fully planar geometry.
-                function clip_from_mesh(mesh) {
-                    const vert_data = mesh.geometry.attributes.position.array;
-                    let pts = [];
-                    for (let i = 0; i < vert_data.length; i += 3) {
-                        let pt = new THREE.Vector3(vert_data[i], vert_data[i+1], vert_data[i+2]);
-                        pt.applyMatrix4( mesh.matrix );
-                        pts.push(pt);
-                    }
-
-                    const a = pts[0];
-                    const b = pts[2];
-                    const c = pts[1];
-                    const ab = b.sub(a);
-                    const ac = c.sub(a);
-                    const cross = ab.cross(ac).normalize();
-                    return new THREE.Plane(cross, -(a.x * cross.x + a.y * cross.y + a.z * cross.z));
-                }
-
-                const plane_geo = new THREE.PlaneGeometry( 3, 3 );
-                const plane_mat = new THREE.MeshLambertMaterial( { color: 0x00aa88, side:THREE.DoubleSide } );
-                
-                // Meshes for portal.
-                let in_cam = cameraPersp.clone();
-                in_cam.matrixAutoUpdate = false;
-                let in_portal_mat = new PortalMaterial(scene, in_cam, renderer);
-                let plane = new PortalMesh(plane_geo, in_portal_mat, { debug_height: 256, debug_width: 256 });
-                plane.renderDebugUVs();
-
-                // let plane = new THREE.Mesh( plane_geo, plane_mat );
-                plane.rotation.y = - Math.PI / 12;
-                plane.position.z = 2;
-                plane.updateMatrix();
-                scene.add( plane );
-
-                // Mesh for second portal.
-                let plane2 = new THREE.Mesh( plane_geo, plane_mat );
-                plane2.rotation.y =  Math.PI / 4;
-                plane2.position.z = -4;
-                plane2.updateMatrix();
-                scene.add( plane2 );
-
-                // Clipping planes from portals.
-                const clip1 = clip_from_mesh(plane);
-                const clip2 = clip_from_mesh(plane2);
-
-                // Cube geometry.
-                const geometry = new THREE.BoxGeometry( 2, 2, 2 );
-
-                // Main cube.
-                const material = new THREE.MeshLambertMaterial( { map: texture, clippingPlanes: [clip1]} );
-                mesh = new THREE.Mesh( geometry, material );
-                mesh.position.z = 2.3;
-                scene.add( mesh );
-
-                // Linked dummy cube.
-                const material2 = new THREE.MeshLambertMaterial( { map: texture, clippingPlanes: [clip2]} );
-                linked_mesh = new THREE.Mesh( geometry, material2 );
-
-                scene.add( linked_mesh );
-
-                control.attach( mesh );
-                dummy_control.attach( linked_mesh );
-                scene.add( control.getHelper() );
-
-                window.THREE = THREE;
-                window.camera = cameraPersp;
-                window.in_cam = in_cam;
-                window.scene = scene;
-                window.mesh = mesh;
-                window.linked_mesh = linked_mesh;   
-                window.plane = plane;
-                window.plane2 = plane2;
-                window.clip1 = clip1;
-                window.clip2 = clip2;
-                window.control = control;
-                window.dummy_control = dummy_control;
-
-                window.addEventListener( 'resize', onWindowResize, false );
-                window.addEventListener( 'keydown', function ( event ) {
-
-                    switch ( event.keyCode ) {
-                        case 81: // Q
-                            control.setSpace( control.space === "local" ? "world" : "local" );
-                            break;
-
-                        case 87: // W
-                            control.setMode( "translate" );
-                            break;
-
-                        case 69: // E
-                            control.setMode( "rotate" );
-                            break;
-
-                        case 82: // R
-                            control.setMode( "scale" );
-                            break;
-
-                        case 67: // C
-                            const position = currentCamera.position.clone();
-
-                            currentCamera = currentCamera.isPerspectiveCamera ? cameraOrtho : cameraPersp;
-                            currentCamera.position.copy( position );
-
-                            orbit.object = currentCamera;
-                            control.camera = currentCamera;
-
-                            currentCamera.lookAt( orbit.target.x, orbit.target.y, orbit.target.z );
-                            onWindowResize();
-                            break;
-                    }
-                } );
+        });
+        resize();
+        function render() {
+            orbit.update();
+            scene.updateMatrixWorld();
+            camera.updateWorldMatrix(true, false);
+            updateLinkedMesh();
+            for (let i = 0; i < portals.length; i++) {
+                const portal = portals[i];
+                const view = portal.material.camera;
+                mappedCamera.multiplyMatrices(portalMapping(portal, portals[1 - i]), camera.matrixWorld);
+                mappedCamera.decompose(view.position, view.quaternion, view.scale);
+                view.projectionMatrix.copy(camera.projectionMatrix);
+                view.projectionMatrixInverse.copy(camera.projectionMatrixInverse);
+                view.layers.set(0);
+                view.updateMatrixWorld();
             }
-
-            function onWindowResize() {
-
-                const aspect = window.innerWidth / window.innerHeight;
-
-                cameraPersp.aspect = aspect;
-                cameraPersp.updateProjectionMatrix();
-
-                cameraOrtho.left = cameraOrtho.bottom * aspect;
-                cameraOrtho.right = cameraOrtho.top * aspect;
-                cameraOrtho.updateProjectionMatrix();
-
-                renderer.setSize( window.innerWidth, window.innerHeight );
-
-                render();
-            }
-
-            function render() {
-                if (window.mesh) {
-                    let camera = window.camera;
-                    let in_cam = window.in_cam;
-
-                    let in_portal = window.plane;
-                    let out_portal = window.plane2;
-                    let clip1 = window.clip1;
-				    let clip2 = window.clip2;
-
-                    let mesh = window.mesh;
-                    let linked_mesh = window.linked_mesh;
-
-                    let control = window.control;
-                    let dummy_control = window.dummy_control;
-
-                    linked_mesh.matrixAutoUpdate  = false;
-				
-                    // Transforms to handle "in-out" behavior. For object going into A and out B:
-                    // Flip Z: As you go in A, you come out B
-                    // Flip X: Required to maintain right-hand rule.    
-                    
-                    //                       A                  B
-                    //                           (+Y)    (+Y)
-                    //                             |      |
-                    //                             |      |
-                    //                             |      |
-                    //  OBJECT ->     (+Z) - - - - o      o - - - - (+Z)     -> OBJECT
-                    //                            /        \
-                    //                           /          \
-                    //                        (+X)          (-X)
-
-					let obj_to_in = new THREE.Matrix4();
-					obj_to_in.multiplyMatrices(in_portal.matrixWorld.invert(), mesh.matrixWorld);
-
-					let flip_xz = new THREE.Matrix4().identity();
-					flip_xz.elements[0] *= -1;
-					flip_xz.elements[10] *= -1;
-
-                    let obj_to_out = new THREE.Matrix4().multiplyMatrices(flip_xz, obj_to_in);
-                    linked_mesh.matrix.multiplyMatrices(out_portal.matrixWorld, obj_to_out);
-
-                    // flag to flip the dummy and real when controls are released.
-                    let inside = mesh.position.dot(clip1.normal) + clip1.constant < 0;
-                    window.flip_linked_meshes = inside;
-
-					// Mesh.position isn't used when we turn auto-update to false.
-					// If we want to keep it current, we need to manually set it from the matrix.
-					linked_mesh.position.setFromMatrixPosition(linked_mesh.matrix);
-                    linked_mesh.matrixWorldNeedsUpdate = true;
-
-                    // Update the cameras for portal renderering.
-                    in_cam.matrix.multiplyMatrices(camera.matrixWorld, in_portal.matrixWorld.invert());
-                    in_cam.position.setFromMatrixPosition(in_cam.matrix);
-                    in_cam.matrixWorldNeedsUpdate = true;
-                    console.info(in_cam.matrix.elements);
-                }
-
-                renderPortals(scene, currentCamera, renderer);
-                renderer.render( scene, currentCamera );
-
-            }
-            window.render = render;
-
-        </script>
-    </body>
+            renderPortals(scene, camera, renderer);
+            renderer.render(scene, camera);
+            requestAnimationFrame(render);
+        }
+        window.demo = { renderer, scene, control, orbit, portals, render,
+            get camera() { return camera; }, get mesh() { return mesh; }, get linkedMesh() { return linkedMesh; } };
+        render();
+    </script>
+</body>
 </html>

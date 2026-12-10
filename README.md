@@ -47,13 +47,29 @@ unbounded recursion and framebuffer texture feedback; it does not implement
 infinite recursive portals. Render-target binding (including cube face and mip
 level) is restored even if rendering throws.
 
-`PortalMaterial.buffer_texture` is always that material's own render target;
+`PortalMaterial.buffer_texture` is always that material's active owned target;
 `map` may borrow another visible material's texture. Dispose a material with
-`material.dispose()`, which disposes **only its own target**, never its borrowed
-map or scene. Do not separately dispose that target. Target resolution defaults
-to 1024 × 1024; layout creation does not scale it with device pixel ratio.
-Prepare/load scenes before installing them; `renderPortals` is synchronous and
-does not replace an application's readiness contract.
+`material.dispose()`, which releases **all its owned targets**, never its borrowed
+map or scene. Do not separately dispose those targets. Target resolution defaults
+to 1024 × 1024 with up to four MSAA samples; layout creation does not scale it
+with device pixel ratio.
+
+Applications can supply `scene.userData.portalRenderTargetOptions` with
+`resolution_width`, `resolution_height`, and `antialias`. Missing fields fall
+back to the material's constructor options, then framework defaults. Device
+detection and scene policy belong to the application, not the framework.
+`material.getRenderTarget(incomingScene)` returns a cached target for that
+profile without changing the installed scene's target. Warm the incoming scene
+there before assigning `material.scene = incomingScene`; assignment activates
+the prepared target. Targets are cached by dimensions and sample count for the
+material's lifetime, so applications should use a small fixed set of profiles.
+Sharing still requires compatible targets. `renderPortals` remains synchronous
+and does not replace an application's readiness contract.
+
+Portal composites preserve the rendered scene's alpha, with premultiplied color
+converted correctly between linear and output color spaces. Clear transparent
+scenes to black with zero alpha. The nearest portal copies its RGBA rather than
+blending with hidden portal faces; opaque scene backgrounds remain opaque.
 
 `renderDebugUVs(true, container)` lazily creates 2D previews. Only visible portal
 previews are updated, by reading the already-rendered target and projecting UV
